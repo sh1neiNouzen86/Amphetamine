@@ -1,0 +1,39 @@
+#!/bin/bash
+# Build and install amphetamined, amphetamine-ctl, and omarchy-amphetamine (GPUI)
+# for ARM64 Linux and Omarchy.
+
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")" && pwd)"
+prefix="${PREFIX:-$HOME/.local}"
+
+echo "Building amphetamined, amphetamine-ctl, and omarchy-amphetamine (release)..."
+cargo build --release --locked --manifest-path "$root/Cargo.toml" --workspace
+
+install -Dm755 "$root/target/release/amphetamined" "$prefix/bin/amphetamined"
+install -Dm755 "$root/target/release/amphetamine-ctl" "$prefix/bin/amphetamine-ctl"
+install -Dm755 "$root/target/release/omarchy-amphetamine" "$prefix/bin/omarchy-amphetamine"
+install -Dm644 "$root/share/omarchy-amphetamine.desktop" "$prefix/share/applications/omarchy-amphetamine.desktop"
+install -Dm644 "$root/share/omarchy-amphetamine.svg" "$prefix/share/icons/hicolor/scalable/apps/omarchy-amphetamine.svg"
+
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+install -Dm644 "$root/share/omarchy-amphetamine.service" "$unit_dir/omarchy-amphetamine.service"
+sed -i "s|@BINDIR@|$prefix/bin|g" "$unit_dir/omarchy-amphetamine.service"
+systemctl --user daemon-reload 2>/dev/null || true
+
+echo ""
+echo "Installed:"
+echo "  $prefix/bin/amphetamined"
+echo "  $prefix/bin/amphetamine-ctl"
+echo "  $prefix/bin/omarchy-amphetamine"
+echo "  $prefix/share/applications/omarchy-amphetamine.desktop"
+echo "  $unit_dir/omarchy-amphetamine.service"
+echo ""
+echo "Running live hardware & inhibitor verification..."
+"$prefix/bin/amphetamine-ctl" --verify
+echo ""
+echo "To put the widget on your Omarchy bar:"
+echo "  omarchy bar put io.github.sh1neinouzen86.amphetamine --section right"
+echo ""
+echo "Optional — enable the background daemon at login:"
+echo "  systemctl --user enable --now omarchy-amphetamine.service"

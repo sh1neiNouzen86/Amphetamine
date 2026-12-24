@@ -1,8 +1,0 @@
-/**
- * Shared design tokens for Settings, About, and utility-dialog surfaces.
- * Keep surface colors here so utility windows stay visually aligned.
- */
-:root {
-  /* Fixed dark canvas (GitHub-style) for utility dialog surfaces. */
-  --utility-window-bg: #0D1117;
-}

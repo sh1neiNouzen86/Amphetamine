@@ -1,0 +1,63 @@
+name: Upstream Watch
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    name: Check iworkforces/Amphetamine main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare iworkforces/Amphetamine main and notify via issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+
+          UPSTREAM_SHA="$(gh api repos/iworkforces/Amphetamine/commits/main --jq '.sha')"
+
+          LAST_BODY="$(gh issue list -R "$REPO" --label upstream-sync --state all --limit 1 --json body --jq '.[0].body // ""')"
+          LAST_SHA="$(printf '%s' "$LAST_BODY" | sed -n 's/.*<!-- upstream-sha:\([a-f0-9]\{40\}\) -->.*/\1/p' | head -n 1)"
+
+          if [ -z "$LAST_SHA" ]; then
+            LAST_SHA="$(gh api "repos/${REPO}/commits/main" --jq '.sha')"
+          fi
+
+          if [ "$UPSTREAM_SHA" = "$LAST_SHA" ]; then
+            echo "Up to date with iworkforces/Amphetamine@main (${UPSTREAM_SHA:0:8})."
+            exit 0
+          fi
+
+          COMPARE_JSON="$(gh api "repos/iworkforces/Amphetamine/compare/${LAST_SHA}...${UPSTREAM_SHA}")"
+          AHEAD_BY="$(printf '%s' "$COMPARE_JSON" | jq -r '.ahead_by')"
+          COMMITS_MD="$(printf '%s' "$COMPARE_JSON" | jq -r '.commits[] | "- [`\(.sha[0:8])`](\(.html_url)) \(.commit.message | split("\n")[0]) — @\(.author.login // .commit.author.name)"')"
+          FILES_MD="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[:25][] | "- `\(.status)` `\(.filename)` (+\(.additions)/-\(.deletions))"')"
+
+          BODY="$(cat <<EOF
+          <!-- upstream-sha:${UPSTREAM_SHA} -->
+          @${OWNER} Upstream \`iworkforces/Amphetamine\` \`main\` has **${AHEAD_BY}** new commit(s) since \`${LAST_SHA:0:8}\`.
+
+          - **Compare:** https://github.com/iworkforces/Amphetamine/compare/${LAST_SHA}...${UPSTREAM_SHA}
+          - **Upstream HEAD:** \`${UPSTREAM_SHA}\`
+
+          ### New commits
+          ${COMMITS_MD}
+
+          ### Changed files (up to 25)
+          ${FILES_MD}
+          EOF
+          )"
+
+          gh issue create -R "$REPO" \
+            --title "Upstream iworkforces/Amphetamine: ${AHEAD_BY} new commit(s) (${UPSTREAM_SHA:0:8})" \
+            --label upstream-sync \
+            --assignee "$OWNER" \
+            --body "$(printf '%s' "$BODY" | sed 's/^          //')"

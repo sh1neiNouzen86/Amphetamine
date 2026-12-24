@@ -1,0 +1,21 @@
+[package]
+name = "amphetamine-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Background sleep-inhibition daemon (amphetamined) and CLI control client (amphetamine-ctl) for Linux and Omarchy"
+
+[[bin]]
+name = "amphetamined"
+path = "src/daemon.rs"
+
+[[bin]]
+name = "amphetamine-ctl"
+path = "src/ctl.rs"
+
+[dependencies]
+amphetamine-core = { path = "../amphetamine-core" }
+libc = "0.2"
+serde_json = "1.0"

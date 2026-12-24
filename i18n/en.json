@@ -1,0 +1,21 @@
+{
+  "title": "Amphetamine",
+  "status.active": "Preventing sleep",
+  "status.off": "Sleep prevention off",
+  "status.missing": "amphetamine-ctl not installed",
+  "tooltip.active": "Amphetamine — Preventing sleep (right-click to toggle)",
+  "tooltip.session": "Amphetamine — Session active: %1",
+  "tooltip.off": "Amphetamine — Sleep prevention off (right-click to toggle)",
+  "label.preventSleep": "Prevent Sleep",
+  "label.sessionDuration": "Session duration",
+  "label.indefinite": "Indefinitely",
+  "label.cancelSession": "Cancel session",
+  "label.extend15m": "+15m",
+  "label.remaining": "%1 remaining",
+  "label.modeDisplay": "Display + System",
+  "label.modeSystem": "System only",
+  "label.lidBlocked": "Lid blocked",
+  "label.batteryStop": "Auto-stop ≤ %1%",
+  "action.settings": "Settings...",
+  "action.about": "About"
+}

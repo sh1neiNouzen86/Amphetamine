@@ -1,0 +1,13 @@
+[package]
+name = "amphetamine-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core sleep-prevention domain, session timer, battery monitor, Linux/Omarchy inhibitor backend, IPC protocol, and Omarchy theme loader"
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

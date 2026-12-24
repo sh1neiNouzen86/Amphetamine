@@ -1,0 +1,13 @@
+[Unit]
+Description=Amphetamine keep-awake daemon for Linux and Omarchy
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/amphetamined
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Amphetamine
+GenericName=Keep-Awake Utility
+Comment=Native Rust + GPUI sleep-prevention companion for Linux and Omarchy
+Exec=omarchy-amphetamine
+Icon=omarchy-amphetamine
+Terminal=false
+Categories=Utility;System;
+Keywords=amphetamine;caffeine;awake;sleep;inhibit;power;omarchy;
+StartupWMClass=omarchy-amphetamine

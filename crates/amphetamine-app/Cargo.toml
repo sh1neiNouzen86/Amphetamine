@@ -1,0 +1,17 @@
+[package]
+name = "omarchy-amphetamine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "GPU-accelerated keep-awake companion and settings app built with GPUI for Omarchy"
+
+[[bin]]
+name = "omarchy-amphetamine"
+path = "src/main.rs"
+
+[dependencies]
+amphetamine-core = { path = "../amphetamine-core" }
+gpui = { version = "0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }

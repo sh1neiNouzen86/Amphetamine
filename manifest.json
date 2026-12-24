@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.sh1neinouzen86.amphetamine",
+  "name": "Amphetamine",
+  "version": "0.1.0",
+  "author": "sh1neiNouzen86",
+  "license": "MIT",
+  "description": "Keep-awake bar widget and session controller for Linux and Omarchy, powered by amphetamined and systemd-inhibit.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Amphetamine",
+    "description": "Prevent system or display sleep with timed sessions, quick presets, and battery auto-disable.",
+    "category": "System",
+    "aliases": [
+      "amphetamine",
+      "caffeine",
+      "awake",
+      "keep-awake",
+      "sleep"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showCountdown": true,
+      "ctlPath": ""
+    },
+    "schema": [
+      {
+        "key": "showCountdown",
+        "type": "boolean",
+        "label": "Show remaining countdown in bar",
+        "description": "Displays compact remaining time beside the icon during timed sessions.",
+        "defaultValue": true
+      },
+      {
+        "key": "ctlPath",
+        "type": "path",
+        "label": "Path to amphetamine-ctl",
+        "description": "Leave empty to auto-discover amphetamine-ctl on PATH or ~/.local/bin.",
+        "defaultValue": ""
+      }
+    ]
+  }
+}

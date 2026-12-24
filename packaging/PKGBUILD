@@ -1,0 +1,77 @@
+# Maintainer: sh1neiNouzen86 <https://github.com/sh1neiNouzen86/Amphetamine>
+# Inspired by iworkforces/Amphetamine (https://github.com/iworkforces/Amphetamine)
+#
+# Builds directly from the verified local repository checkout (no unverified
+# remote tag archive). Run from the checked-out repository:
+#   cd packaging && makepkg -si
+
+pkgname=omarchy-amphetamine
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Native Rust + GPUI keep-awake utility and daemon for ARM64 Linux and Omarchy'
+arch=('aarch64' 'x86_64')
+url='https://github.com/sh1neiNouzen86/Amphetamine'
+license=('MIT')
+depends=(
+  'fontconfig'
+  'freetype2'
+  'libxcb'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'systemd-libs'
+  'vulkan-icd-loader'
+  'wayland'
+)
+optdepends=(
+  'libnotify: desktop notifications outside Omarchy'
+)
+makedepends=(
+  'cargo'
+  'git'
+  'pkgconf'
+  'vulkan-headers'
+)
+source=()
+sha256sums=()
+
+prepare() {
+  local repo_root="$startdir/.."
+  if [[ ! -f "$repo_root/Cargo.toml" || ! -f "$repo_root/Cargo.lock" ]]; then
+    echo "error: run makepkg from packaging/ inside a verified checkout of Amphetamine" >&2
+    return 1
+  fi
+
+  rm -rf "$srcdir/$pkgname-$pkgver"
+  mkdir -p "$srcdir/$pkgname-$pkgver"
+  git -C "$repo_root" archive --format=tar HEAD | tar -x -C "$srcdir/$pkgname-$pkgver"
+
+  cd "$srcdir/$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release --workspace
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen -p amphetamine-core -p amphetamine-daemon
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 target/release/amphetamined "$pkgdir/usr/bin/amphetamined"
+  install -Dm755 target/release/amphetamine-ctl "$pkgdir/usr/bin/amphetamine-ctl"
+  install -Dm755 target/release/omarchy-amphetamine "$pkgdir/usr/bin/omarchy-amphetamine"
+  install -Dm644 share/omarchy-amphetamine.desktop "$pkgdir/usr/share/applications/omarchy-amphetamine.desktop"
+  install -Dm644 share/omarchy-amphetamine.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omarchy-amphetamine.svg"
+  install -Dm644 share/omarchy-amphetamine.service "$pkgdir/usr/lib/systemd/user/omarchy-amphetamine.service"
+  sed -i 's|@BINDIR@|/usr/bin|g' "$pkgdir/usr/lib/systemd/user/omarchy-amphetamine.service"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
