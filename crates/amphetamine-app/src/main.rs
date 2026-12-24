@@ -1007,7 +1007,8 @@ impl AmphetamineApp {
         };
 
         let launch_next = !settings.launch_at_login;
-        let prevent_next = !settings.prevent_sleep;
+        let effective_active = self.snapshot.as_ref().is_some_and(|s| s.effective_active);
+        let prevent_next = !effective_active;
         let lid_next = !settings.prevent_lid_sleep;
 
         div()
@@ -1056,10 +1057,10 @@ impl AmphetamineApp {
                             .child(divider())
                             .child(row_shell(
                                 "Prevent Sleep",
-                                "Standing preference kept active until toggled off.",
+                                "Keep awake until toggled off (turning off also cancels any active session).",
                                 self.render_toggle_pill(
                                     "toggle-prevent-sleep",
-                                    settings.prevent_sleep,
+                                    effective_active,
                                     move |this, _, _, cx| {
                                         this.send_cmd(
                                             IpcRequest::SetPreventSleep {
@@ -1068,7 +1069,7 @@ impl AmphetamineApp {
                                             Some(if prevent_next {
                                                 "Prevent sleep enabled"
                                             } else {
-                                                "Prevent sleep disabled"
+                                                "Sleep prevention stopped"
                                             }),
                                             cx,
                                         );

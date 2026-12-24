@@ -202,23 +202,36 @@ impl DaemonState {
                 if self.effective_active() {
                     self.settings.prevent_sleep = false;
                     self.session.cancel();
+                    if let Err(err) = self.save_settings() {
+                        return IpcResponse::err(err, Some(self.snapshot()));
+                    }
+                    self.inhibitor.force_restore_normal();
                 } else {
                     self.settings.prevent_sleep = true;
+                    if let Err(err) = self.save_settings() {
+                        return IpcResponse::err(err, Some(self.snapshot()));
+                    }
+                    self.sync_inhibitor();
                 }
-                if let Err(err) = self.save_settings() {
-                    return IpcResponse::err(err, Some(self.snapshot()));
-                }
-                self.sync_inhibitor();
                 self.evaluate_battery(true);
                 self.broadcast();
                 IpcResponse::ok_snapshot(self.snapshot())
             }
             IpcRequest::SetPreventSleep { enabled } => {
                 self.settings.prevent_sleep = enabled;
+                if !enabled {
+                    // Turning Prevent Sleep off must also cancel any active session and restore
+                    // normal sleep/idle immediately.
+                    self.session.cancel();
+                }
                 if let Err(err) = self.save_settings() {
                     return IpcResponse::err(err, Some(self.snapshot()));
                 }
-                self.sync_inhibitor();
+                if enabled {
+                    self.sync_inhibitor();
+                } else {
+                    self.inhibitor.force_restore_normal();
+                }
                 self.evaluate_battery(true);
                 self.broadcast();
                 IpcResponse::ok_snapshot(self.snapshot())
@@ -247,7 +260,11 @@ impl DaemonState {
             }
             IpcRequest::CancelSession => {
                 self.session.cancel();
-                self.sync_inhibitor();
+                if self.effective_active() {
+                    self.sync_inhibitor();
+                } else {
+                    self.inhibitor.force_restore_normal();
+                }
                 self.evaluate_battery(true);
                 self.broadcast();
                 IpcResponse::ok_snapshot(self.snapshot())
@@ -256,6 +273,9 @@ impl DaemonState {
                 let prev_launch = self.settings.launch_at_login;
                 let merged = self.settings.apply_patch(&patch);
                 self.settings = merged.settings;
+                if patch.prevent_sleep == Some(false) {
+                    self.session.cancel();
+                }
 
                 if self.settings.launch_at_login != prev_launch
                     && let Err(err) = apply_launch_at_login(self.settings.launch_at_login)
@@ -267,7 +287,13 @@ impl DaemonState {
                 if let Err(err) = self.save_settings() {
                     return IpcResponse::err(err, Some(self.snapshot()));
                 }
-                self.sync_inhibitor();
+                if self.effective_active() {
+                    self.sync_inhibitor();
+                } else if patch.prevent_sleep == Some(false) {
+                    self.inhibitor.force_restore_normal();
+                } else {
+                    self.sync_inhibitor();
+                }
                 self.evaluate_battery(true);
                 self.broadcast();
                 IpcResponse::ok_with_rejected(self.snapshot(), merged.rejected_keys)

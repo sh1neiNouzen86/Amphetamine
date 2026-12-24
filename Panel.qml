@@ -272,7 +272,7 @@ Panel {
             width: Style.space(36)
             height: Style.space(20)
             radius: Style.space(10)
-            color: root.preventSleep
+            color: root.effectiveActive
               ? Commons.Color.accent
               : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.22)
             Behavior on color { ColorAnimation { duration: Style.duration(150) } }
@@ -282,7 +282,7 @@ Panel {
               height: Style.space(14)
               radius: Style.space(7)
               y: Style.space(3)
-              x: root.preventSleep ? (switchTrack.width - width - Style.space(3)) : Style.space(3)
+              x: root.effectiveActive ? (switchTrack.width - width - Style.space(3)) : Style.space(3)
               color: Commons.Color.popups.background
               Behavior on x { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
             }
@@ -290,7 +290,7 @@ Panel {
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.runCtl([root.preventSleep ? "off" : "on"])
+              onClicked: root.runCtl([root.effectiveActive ? "off" : "on"])
             }
           }
         }

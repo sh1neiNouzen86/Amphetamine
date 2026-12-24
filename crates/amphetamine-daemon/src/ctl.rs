@@ -191,6 +191,7 @@ fn run_verify() -> Result<(), String> {
         .arg(&sock)
         .args(["--config"])
         .arg(&cfg)
+        .env("AMPHETAMINE_NO_OMARCHY_IDLE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -268,15 +269,18 @@ fn run_verify() -> Result<(), String> {
         }
         println!("[PASS] Session extended to 45m");
 
-        // Cancel session and confirm inhibitor released
-        let cancel = send_request(&sock, &IpcRequest::CancelSession)?;
-        let c_snap = cancel
+        // Turning off via SetPreventSleep(false) must cancel the active timed session too
+        let off = send_request(
+            &sock,
+            &IpcRequest::SetPreventSleep { enabled: false },
+        )?;
+        let c_snap = off
             .snapshot
-            .ok_or_else(|| "missing snapshot from CancelSession".to_string())?;
-        if c_snap.effective_active || c_snap.inhibitor.active {
-            return Err("CancelSession did not deactivate inhibitor".to_string());
+            .ok_or_else(|| "missing snapshot from SetPreventSleep(false)".to_string())?;
+        if c_snap.effective_active || c_snap.session.is_running || c_snap.inhibitor.active {
+            return Err("SetPreventSleep(false) did not cancel session and release inhibitor".to_string());
         }
-        println!("[PASS] Session cancelled and inhibitor cleanly released");
+        println!("[PASS] Turning off cancelled active session and released inhibitor");
 
         let _ = send_request(&sock, &IpcRequest::Quit);
         Ok(())
