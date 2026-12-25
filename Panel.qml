@@ -42,7 +42,7 @@ Panel {
   property int batteryPercent: -1
   property string batteryStatusText: ""
   property string shortcutLabel: "Super+Shift+A"
-  property string daemonVersion: "0.1.0"
+  property string daemonVersion: "0.1.1"
   property var quickDurations: [15, 30, 60, 120]
 
   readonly property var batteryPresets: [0, 5, 10, 15, 20, 25, 30]
@@ -358,12 +358,13 @@ Panel {
 
               Rectangle {
                 required property var modelData
+                readonly property bool selected: root.effectiveActive && !root.sessionRunning && root.defaultSessionDuration === Number(modelData)
                 width: chipLabel.implicitWidth + Style.space(14)
                 height: chipLabel.implicitHeight + Style.space(8)
                 radius: Style.space(6)
-                color: chipArea.containsMouse
-                  ? Util.alpha(Commons.Color.accent, 0.24)
-                  : root.pillBg
+                color: selected
+                  ? Commons.Color.accent
+                  : (chipArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.24) : root.pillBg)
 
                 AmpUi.PlainText {
                   id: chipLabel
@@ -371,6 +372,7 @@ Panel {
                   text: root.formatChip(modelData)
                   font.pixelSize: Style.font.caption
                   font.bold: true
+                  color: parent.selected ? Commons.Color.background : Commons.Color.popups.text
                 }
 
                 MouseArea {
@@ -384,18 +386,21 @@ Panel {
             }
 
             Rectangle {
+              readonly property bool selected: root.effectiveActive && !root.sessionRunning && root.defaultSessionDuration < 0
               width: indefLabel.implicitWidth + Style.space(14)
               height: indefLabel.implicitHeight + Style.space(8)
               radius: Style.space(6)
-              color: indefArea.containsMouse
-                ? Util.alpha(Commons.Color.accent, 0.24)
-                : root.pillBg
+              color: selected
+                ? Commons.Color.accent
+                : (indefArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.24) : root.pillBg)
 
               AmpUi.PlainText {
                 id: indefLabel
                 anchors.centerIn: parent
                 text: strings.t("label.indefinite")
                 font.pixelSize: Style.font.caption
+                font.bold: parent.selected
+                color: parent.selected ? Commons.Color.background : Commons.Color.popups.text
               }
 
               MouseArea {

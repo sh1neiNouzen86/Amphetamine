@@ -6,7 +6,7 @@
 #   cd packaging && makepkg -si
 
 pkgname=omarchy-amphetamine
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Native Rust + GPUI keep-awake utility and daemon for ARM64 Linux and Omarchy'
 arch=('aarch64' 'x86_64')

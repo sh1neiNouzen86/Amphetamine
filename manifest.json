@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.sh1neinouzen86.amphetamine",
   "name": "Amphetamine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "sh1neiNouzen86",
   "license": "MIT",
   "description": "Keep-awake bar widget and session controller for Linux and Omarchy, powered by amphetamined and systemd-inhibit.",
