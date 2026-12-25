@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::SleepBlockMode;
 
+const LID_CLOSE_SWITCHES: &[&str] = &[
+    "switch:on:Lid Switch",
+    "switch:on:Apple SMC power/lid events",
+    "switch:on:cros_ec_buttons",
+    "switch:on:gpio-keys",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InhibitorStatus {
@@ -19,7 +26,9 @@ pub struct InhibitorStatus {
     pub error: Option<String>,
 }
 
-/// Manages Linux sleep inhibition via `systemd-inhibit` plus Omarchy's idle stay-awake state.
+/// Manages Linux sleep inhibition via `systemd-inhibit`, Omarchy's idle stay-awake state,
+/// and dynamic Hyprland lid-close binding override (so closing the lid won't lock while
+/// `prevent_lid_sleep` is active in `PreventDisplaySleep` mode).
 ///
 /// The spawned `systemd-inhibit` child sets `PR_SET_PDEATHSIG(SIGTERM)` so even an abrupt
 /// daemon crash cannot leak a stale sleep lock.
@@ -28,6 +37,7 @@ pub struct SleepInhibitor {
     active_mode: Option<SleepBlockMode>,
     active_lid: bool,
     omarchy_stay_awake_managed: bool,
+    lid_lock_override_managed: bool,
     omarchy_idle_enabled: bool,
     home_override: Option<PathBuf>,
     last_error: Option<String>,
@@ -52,12 +62,13 @@ impl SleepInhibitor {
             active_mode: None,
             active_lid: false,
             omarchy_stay_awake_managed: false,
+            lid_lock_override_managed: false,
             omarchy_idle_enabled,
             home_override,
             last_error: None,
         };
-        // Clean up any leftover stay-awake file owned by a previously killed daemon instance.
-        inst.reclaim_stale_stay_awake();
+        // Clean up any leftover stay-awake or lid-override marker owned by a previously killed daemon.
+        inst.reclaim_stale_state();
         inst
     }
 
@@ -68,20 +79,26 @@ impl SleepInhibitor {
 
     pub fn status(&mut self) -> InhibitorStatus {
         self.reap_if_exited();
+        let mut parts: Vec<&str> = Vec::new();
+        if self.child.is_some() {
+            parts.push("systemd-inhibit");
+        }
+        if self.omarchy_stay_awake_managed {
+            parts.push("omarchy-idle");
+        }
+        if self.lid_lock_override_managed {
+            parts.push("lid-no-lock");
+        }
         InhibitorStatus {
             active: self.active_mode.is_some(),
             mode: self.active_mode,
             prevent_lid_sleep: self.active_lid,
             logind_inhibit_pid: self.child.as_ref().map(Child::id),
             omarchy_stay_awake_managed: self.omarchy_stay_awake_managed,
-            backend: if self.child.is_some() && self.omarchy_stay_awake_managed {
-                "systemd-inhibit + omarchy-idle".to_string()
-            } else if self.child.is_some() {
-                "systemd-inhibit".to_string()
-            } else if self.omarchy_stay_awake_managed {
-                "omarchy-idle".to_string()
-            } else {
+            backend: if parts.is_empty() {
                 "inactive".to_string()
+            } else {
+                parts.join(" + ")
             },
             error: self.last_error.clone(),
         }
@@ -107,8 +124,8 @@ impl SleepInhibitor {
         self.acquire(mode, prevent_lid_sleep);
     }
 
-    /// Explicitly restores normal system sleep and Omarchy idle state, even if `stay-awake`
-    /// existed before Amphetamine was activated.
+    /// Explicitly restores normal system sleep, Omarchy idle state, and Hyprland lid-close
+    /// lock binding, even if `stay-awake` existed before Amphetamine was activated.
     pub fn force_restore_normal(&mut self) {
         self.release_inner(true);
     }
@@ -166,11 +183,18 @@ impl SleepInhibitor {
         // PreventDisplaySleep mode. When switching to PreventAppSuspension, explicitly allow idle.
         if mode == SleepBlockMode::PreventDisplaySleep {
             self.acquire_omarchy_stay_awake();
+            if prevent_lid_sleep {
+                self.acquire_lid_lock_override();
+            } else {
+                self.release_lid_lock_override();
+            }
         } else {
             self.release_omarchy_stay_awake(false);
+            self.release_lid_lock_override();
         }
 
-        if self.child.is_some() || self.omarchy_stay_awake_managed {
+        if self.child.is_some() || self.omarchy_stay_awake_managed || self.lid_lock_override_managed
+        {
             self.active_mode = Some(mode);
             self.active_lid = prevent_lid_sleep;
         }
@@ -186,6 +210,7 @@ impl SleepInhibitor {
             let _ = child.kill();
             let _ = child.wait();
         }
+        self.release_lid_lock_override();
         self.release_omarchy_stay_awake(force_clear_idle || was_active);
         self.active_mode = None;
         self.active_lid = false;
@@ -216,6 +241,10 @@ impl SleepInhibitor {
         Some(self.home_dir()?.join(".local/state/omarchy-amphetamine/owned-stay-awake"))
     }
 
+    fn lid_override_marker_path(&self) -> Option<PathBuf> {
+        Some(self.home_dir()?.join(".local/state/omarchy-amphetamine/owned-lid-override"))
+    }
+
     fn omarchy_present(&self, stay_awake: &Path) -> bool {
         if !self.omarchy_idle_enabled {
             return false;
@@ -240,20 +269,83 @@ impl SleepInhibitor {
             .status();
     }
 
-    fn reclaim_stale_stay_awake(&mut self) {
+    /// Dynamically rebinds Omarchy's Hyprland lid-close switch bindings via `hyprctl eval`
+    /// without editing any user configuration file.
+    fn apply_hypr_lid_close_command(&self, target_cmd: &str) -> bool {
+        if !self.omarchy_idle_enabled || self.home_override.is_some() {
+            return true;
+        }
+        if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
+            return false;
+        }
+        let mut lua = String::new();
+        for sw in LID_CLOSE_SWITCHES {
+            lua.push_str(&format!(
+                "if o and o.rebind then o.rebind(\"{sw}\", nil, \"{target_cmd}\", {{ locked = true }}) end; "
+            ));
+        }
+        Command::new("hyprctl")
+            .args(["eval", &lua])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    fn reclaim_stale_state(&mut self) {
         if !self.omarchy_idle_enabled {
             return;
         }
-        let (Some(marker), Some(stay_awake)) =
+        if let (Some(marker), Some(stay_awake)) =
             (self.ownership_marker_path(), self.omarchy_stay_awake_path())
-        else {
-            return;
-        };
-        if marker.exists() {
+            && marker.exists()
+        {
             let _ = fs::remove_file(&stay_awake);
             let _ = fs::remove_file(&marker);
             self.sync_omarchy_shell_idle(true);
         }
+        if let Some(lid_marker) = self.lid_override_marker_path()
+            && lid_marker.exists()
+        {
+            self.apply_hypr_lid_close_command("omarchy-system-lid-close");
+            let _ = fs::remove_file(&lid_marker);
+        }
+    }
+
+    fn acquire_lid_lock_override(&mut self) {
+        if !self.omarchy_idle_enabled || self.lid_lock_override_managed {
+            return;
+        }
+        let Some(marker) = self.lid_override_marker_path() else {
+            return;
+        };
+        if !self.apply_hypr_lid_close_command("omarchy-hyprland-monitor-clamshell") {
+            return;
+        }
+        if let Some(parent) = marker.parent()
+            && fs::create_dir_all(parent).is_ok()
+            && fs::write(&marker, format!("{}\n", std::process::id())).is_ok()
+        {
+            self.lid_lock_override_managed = true;
+        }
+    }
+
+    fn release_lid_lock_override(&mut self) {
+        if !self.omarchy_idle_enabled {
+            self.lid_lock_override_managed = false;
+            return;
+        }
+        let marker = self.lid_override_marker_path();
+        let has_marker = marker.as_ref().is_some_and(|p| p.exists());
+        if !self.lid_lock_override_managed && !has_marker {
+            return;
+        }
+        self.apply_hypr_lid_close_command("omarchy-system-lid-close");
+        if let Some(p) = marker {
+            let _ = fs::remove_file(p);
+        }
+        self.lid_lock_override_managed = false;
     }
 
     fn acquire_omarchy_stay_awake(&mut self) {
@@ -332,6 +424,7 @@ mod tests {
         fs::create_dir_all(&indicators).unwrap();
         let stay_awake = indicators.join("stay-awake");
         let marker = dir.join(".local/state/omarchy-amphetamine/owned-stay-awake");
+        let lid_marker = dir.join(".local/state/omarchy-amphetamine/owned-lid-override");
 
         // Pre-existing stay-awake file before Amphetamine turns on.
         fs::write(&stay_awake, b"").unwrap();
@@ -341,17 +434,22 @@ mod tests {
         // Startup without owned marker leaves pre-existing file alone.
         assert!(stay_awake.exists());
 
-        // Activating display keep-awake takes management and writes marker.
+        // Activating display keep-awake + lid-close override creates both markers.
         inh.acquire_omarchy_stay_awake();
+        inh.acquire_lid_lock_override();
         assert!(inh.omarchy_stay_awake_managed);
+        assert!(inh.lid_lock_override_managed);
         assert!(stay_awake.exists());
         assert!(marker.exists());
+        assert!(lid_marker.exists());
 
-        // Turning off clears both stay-awake and marker so normal idle resumes.
+        // Turning off clears stay-awake, marker, and lid-override marker so normal idle & lock resume.
         inh.force_restore_normal();
         assert!(!inh.omarchy_stay_awake_managed);
+        assert!(!inh.lid_lock_override_managed);
         assert!(!stay_awake.exists());
         assert!(!marker.exists());
+        assert!(!lid_marker.exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
