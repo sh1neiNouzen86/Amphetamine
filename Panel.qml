@@ -324,11 +324,13 @@ Panel {
               spacing: Style.space(1)
 
               AmpUi.PlainText {
+                Layout.fillWidth: true
                 text: strings.t("label.preventSleep")
                 font.bold: true
               }
 
               AmpUi.PlainText {
+                Layout.fillWidth: true
                 text: root.ctlMissing
                   ? strings.t("status.missing")
                   : (root.sessionRunning && root.remainingSeconds >= 0
